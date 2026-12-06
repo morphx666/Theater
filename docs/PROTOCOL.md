@@ -74,7 +74,7 @@ SSSOD ?          -> SSSODSAT/CBL USE             (USE / DEL = shown / hidden inp
 SSQSNZMA ?       -> SSQSNZMAQS1 Fire TV Stick    (Quick Select names)
 SSLEV ?          -> SSLEVC 53 ...                (Audyssey/setup speaker levels, 50 = 0 dB)
 SSVCTZMA ?       -> LIM OFF / PON LAS / DIS REL / MLV MUT  (volume limit, power-on level, display, mute level)
-SSINFAISFSV ?    -> 48K                          (input sample rate; NON when none, e.g. Dolby bitstream)
+SSINFAISFSV ?    -> 48K                          (input sample rate; 44.1 kHz is "441"; NON when none, e.g. Dolby bitstream)
 SSINFFRM ?       -> firmware versions
 SSINFAISFOR ?    -> 3/2/.1                       (source channel format: front/surround/LFE; see the note below)
 SYSDV ?          -> SYSDVIN 4K24, SYSDVOUT 4K24, SYSDV END   (HDMI resolution in/out)
@@ -105,7 +105,7 @@ row 2. `control` 0 = empty cell, 1 = shown but not in the signal, 2 = active. Bo
 `GetAudioInfo` takes `inputmode`, `output`, `signal`, `sound`, `fs` (padded text, e.g. `PCM`, `48 kHz`). The app reads
 the grids and `signal` / `fs` in one request in [audio-map.ts](../server/audio-map.ts). `SYSDA` and the sample rate are
 otherwise only pushed, and a push sent during an HDMI handshake (`SYSDA Unknown`) isn't followed by a correction, so the
-10 s poll repairs it. Reading `GetAudioInfo` also seems to make the receiver re-push them over telnet.
+10 s poll repairs it. `fs` is blank for AirPlay PCM, which telnet reports (`441`), so the app ignores a blank `fs` while telnet is up. Reading `GetAudioInfo` also seems to make the receiver re-push them over telnet.
 Unprompted info lines are also pushed: `SYSMI <sound mode text>`, `SYSDA <decoded format>`, `SSINFAISSIG <signal>`,
 `OPINFASP <active speaker map>`, `OPINFINS ...`.
 

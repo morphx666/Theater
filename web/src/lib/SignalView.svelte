@@ -7,7 +7,7 @@
   const st = $derived(avr.state);
   const map = $derived(st.audioMap ?? null);
   const vi = $derived(st.videoInfo ?? null);
-  const inDetail = $derived([st.decoder, st.sampleRate && `${st.sampleRate}Hz`].filter(Boolean));
+  const inDetail = $derived([st.decoder, st.sampleRate && `${st.sampleRate.replace(/K$/, '')} kHz`].filter(Boolean));
 
   // "5.1.2" from the speakers the current mode is driving.
   const layout = $derived.by(() => {

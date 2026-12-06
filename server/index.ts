@@ -213,6 +213,9 @@ function queryAudioMap(delay = 800) {
       const norm = (s: string | null) => (s ?? '').replace(/\s+/g, '').toUpperCase();
       for (const l of info) {
         if (l.startsWith('SYSDA') && norm(l.slice(5)) === norm(state.decoder)) continue;
+        // GetAudioInfo leaves `fs` blank for some sources (AirPlay) that telnet gives a rate for; telnet's own
+        // 10 s query keeps the rate right, so a blank here only clears it when telnet is down.
+        if (l === 'SSINFAISFSV NON' && conn.telnet) continue;
         if (applyLine(state, l)) changed = true;
       }
       if (changed) scheduleBroadcast();

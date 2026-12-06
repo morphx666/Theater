@@ -23,7 +23,7 @@ export type AvrState = {
   surround: string | null; // MS raw, e.g. "DOLBY AUDIO-DSUR"
   soundModeText: string | null; // SYSMI, human readable
   decoder: string | null; // SYSDA, e.g. "PCM"
-  sampleRate: string | null; // SSINFAISFSV e.g. "48K"
+  sampleRate: string | null; // SSINFAISFSV in kHz, e.g. "48K", "44.1K"
   signal: string | null; // SSINFAISSIG
   audioFormat: string | null; // SSINFAISFOR. Up to HEOS 3.139.173 the channels in the source ("3/2/.1" = 3 front, 2 surround, LFE); since 3.139.174 a format name ("PCM", "Atmos")
   video: VideoSignal; // HDMI signal info (what the receiver's Information page shows)
@@ -247,7 +247,12 @@ function applySS(st: AvrState, r: string): void {
   }
   // The receiver answers "NON" when it has no value, e.g. no sample rate for a Dolby/DTS bitstream.
   const info = (s: string) => { const v = s.trim(); return v && v !== 'NON' ? v : null; };
-  if (r.startsWith('INFAISFSV')) { st.sampleRate = info(r.slice(9)); return; }
+  // "48K", but 44.1 kHz comes as "441" (tenths, no K): store both as kHz, "48K" / "44.1K", like GetAudioInfo.
+  if (r.startsWith('INFAISFSV')) {
+    const v = info(r.slice(9));
+    st.sampleRate = v && /^\d+$/.test(v) ? `${Number(v) / 10}K` : v;
+    return;
+  }
   if (r.startsWith('INFAISSIG')) { st.signal = info(r.slice(9)); return; }
   // The name can start with control characters (the display's Dolby logo): "\x02\x07Atmos".
   if (r.startsWith('INFAISFOR')) { st.audioFormat = info(r.slice(9).replace(/[\x00-\x1f]/g, '')); return; }

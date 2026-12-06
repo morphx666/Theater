@@ -85,6 +85,8 @@ test('parses a real capture', () => {
 test('NON audio info means unknown', () => {
   const st = emptyState();
   applyLine(st, 'SSINFAISFSV 48K');
+  applyLine(st, 'SSINFAISFSV 441');
+  assert.equal(st.sampleRate, '44.1K'); // telnet sends 44.1 kHz as tenths
   applyLine(st, 'SSINFAISFSV NON');
   assert.equal(st.sampleRate, null);
 });
