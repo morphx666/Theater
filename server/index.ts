@@ -62,7 +62,15 @@ const state = emptyState();
 const telnet = new AvrTelnet(HOST);
 const heos = new Heos(HOST);
 const setup = new SetupApi(HOST, DATA);
-const conn = { telnet: false, heos: false, http: false };
+// telnet / http: the receiver answers there. starting: it doesn't, but its address does (port refused, or open and
+// silent, or HEOS up): after a power cut its control services take minutes to come back.
+const conn = { telnet: false, heos: false, http: false, starting: false };
+let telnetReach: 'starting' | 'down' | null = null;
+let httpReach: 'starting' | 'down' | null = null;
+function updateStarting() {
+  const s = !conn.telnet && !conn.http && (telnetReach === 'starting' || httpReach === 'starting' || conn.heos);
+  if (s !== conn.starting) { conn.starting = s; scheduleBroadcast(); }
+}
 let progress = { position: null as number | null, duration: null as number | null };
 let lastLog: string[] = []; // recent raw telnet lines, for the debug console
 let prevPowerLine: string | null = null;
@@ -285,7 +293,13 @@ telnet.on('status', (up: boolean) => {
   conn.telnet = up;
   log(`telnet ${up ? 'connected' : 'disconnected'}`);
   if (up) { automations.warmup(WARMUP_MS); telnet.sendMany(REFRESH_QUERIES); setTimeout(refreshInstalled, 2000); setTimeout(refreshSkipped, 3000); }
+  updateStarting();
   scheduleBroadcast();
+});
+telnet.on('reach', (r: 'starting' | 'down') => {
+  if (r !== telnetReach) log(r === 'starting' ? 'receiver not ready yet (starting up?)' : 'receiver unreachable');
+  telnetReach = r;
+  updateStarting();
 });
 telnet.on('warn', (m) => log(m));
 telnet.on('line', (line: string) => {
@@ -343,6 +357,7 @@ heos.on('status', (up: boolean) => {
   conn.heos = up;
   log(`heos ${up ? 'connected' : 'disconnected'}`);
   if (up) setTimeout(refreshFavorites, 2000);
+  updateStarting();
   scheduleBroadcast();
 });
 heos.on('nowPlaying', () => scheduleBroadcast());
@@ -354,7 +369,10 @@ setInterval(async () => {
   if (conn.telnet) return;
   try {
     const lines = await pollAsTelnetLines(HOST);
+    if (!lines.length) throw Object.assign(new Error('empty reply'), { code: 'EMPTY' }); // web server up, receiver not yet
+    httpReach = null;
     conn.http = true;
+    updateStarting();
     let changed = false;
     for (const l of lines) {
       const prevVolume = state.volume;
@@ -364,8 +382,11 @@ setInterval(async () => {
       snapToStep(l, prevVolume);
     }
     if (changed) scheduleBroadcast();
-  } catch {
+  } catch (e) {
+    const code = (e as any)?.code ?? (e as any)?.cause?.code;
+    httpReach = ['EMPTY', 'ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET'].includes(code) ? 'starting' : 'down';
     if (conn.http) { conn.http = false; scheduleBroadcast(); }
+    updateStarting();
   }
 }, 3000);
 

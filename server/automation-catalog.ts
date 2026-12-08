@@ -14,7 +14,7 @@ export type Ctx = {
   presets?: { list: { id: string; name: string }[]; active: string | null; busy?: unknown } | null; // speaker presets (summary); busy while one is applied
   favorites?: { name: string }[]; // HEOS favorites, in order (1-based when played)
   soundModeChoices?: { value: string; label: string; group: string }[]; // every known / learned sound mode
-  conn?: { telnet: boolean; http: boolean; heos: boolean };
+  conn?: { telnet: boolean; http: boolean; heos: boolean; starting?: boolean };
   videoInfo?: { in: Record<string, string | null>; out: Record<string, string | null> } | null;
 };
 export type Option = { value: string; label: string; group?: string };
@@ -300,8 +300,8 @@ export const CATALOG: PropDef[] = [
 
   // App
   { id: 'connection', label: 'Receiver connection', group: 'App', type: 'enum',
-    options: () => opts([['telnet', 'Live (telnet)'], ['http', 'HTTP fallback'], ['offline', 'Unreachable']]),
-    read: (c) => (c.conn ? (c.conn.telnet ? 'telnet' : c.conn.http ? 'http' : 'offline') : null) },
+    options: () => opts([['telnet', 'Live (telnet)'], ['http', 'HTTP fallback'], ['starting', 'Starting up'], ['offline', 'Unreachable']]),
+    read: (c) => (c.conn ? (c.conn.telnet ? 'telnet' : c.conn.http ? 'http' : c.conn.starting ? 'starting' : 'offline') : null) },
 ];
 
 export const PROPS: Record<string, PropDef> = Object.fromEntries(CATALOG.map((p) => [p.id, p]));

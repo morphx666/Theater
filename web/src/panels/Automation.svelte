@@ -55,7 +55,7 @@
   }
 </script>
 
-<Panel id="automation" title="Automation">
+<Panel id="automation" title="Automation" offline>
   {#snippet actions()}
     <button class="btn small" onclick={() => openRule('new')}><Icon name="plus" size={14} />New</button>
   {/snippet}

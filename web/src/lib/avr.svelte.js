@@ -5,7 +5,7 @@ export const avr = $state({
   state: null,
   nowPlaying: null,
   progress: { position: null, duration: null },
-  conn: { telnet: false, heos: false, http: false },
+  conn: { telnet: false, heos: false, http: false, starting: false },
   settings: { volumeCapDb: -10, volumeStep: 0.5 },
   speakerPresets: null, // { supported, list: [{id, name, slot, captured, layout}], active, incomplete, busy: {id, step}, rev }
   soundModes: null, // { signal, signalName, family, native, current, label, available: [{mode, label, group}], canLearn, busy }
@@ -56,6 +56,9 @@ export function connect() {
     }
   };
 }
+
+/** The receiver answers (telnet, or HTTP polling). Otherwise the state on screen is stale and commands go nowhere. */
+export const receiverUp = () => avr.online && (avr.conn.telnet || avr.conn.http);
 
 function wsSend(obj) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));

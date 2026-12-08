@@ -11,7 +11,7 @@
   }
 </script>
 
-<Panel id="backups" title="Setup backups">
+<Panel id="backups" title="Setup backups" offline>
   {#snippet actions()}<button class="btn small" onclick={loadBackups}><Icon name="reset" size={16} />Refresh</button>{/snippet}
       <p class="muted small">Before every setup change, the previous value is saved on the server (in <span class="mono">data/backups</span>).</p>
       {#if backups === null}

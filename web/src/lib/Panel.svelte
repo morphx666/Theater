@@ -1,18 +1,20 @@
 <script>
   // Standard card wrapper used by every panel: title, optional header actions, pin-to-Home button,
-  // and a standby placeholder for panels that need the main zone on.
+  // and a placeholder while the receiver isn't answering (all panels but `offline` ones: app-only panels) or, for
+  // panels that need the main zone on, while it's in standby.
   import { getContext } from 'svelte';
-  import { avr } from './avr.svelte.js';
+  import { avr, receiverUp } from './avr.svelte.js';
   import { isPinned, togglePin } from './layout.svelte.js';
   import Icon from './Icon.svelte';
   import { smoothSize } from './smoothSize.js';
 
-  let { id, title = '', actions = null, children, needsPower = false, hero = false, class: cls = '' } = $props();
+  let { id, title = '', actions = null, children, needsPower = false, offline = false, hero = false, class: cls = '' } = $props();
 
   const onHome = getContext('home') ?? false;
   const panelLink = getContext('panelLink');
   const link = $derived(panelLink?.(id) ?? null); // on Home: where this panel lives
-  const off = $derived(needsPower && avr.state?.zoneMain !== true);
+  const down = $derived(!offline && !receiverUp());
+  const off = $derived(down || (needsPower && avr.state?.zoneMain !== true));
   const pinned = $derived(isPinned(id));
 </script>
 
@@ -36,7 +38,7 @@
         aria-label={pinned ? 'Unpin from Home' : 'Pin to Home'} onclick={() => togglePin(id, 'Panel')}><Icon name="pin" size={15} /></button>
     {/if}
     {#if off}
-      <p class="muted small standby">Main zone is in standby.</p>
+      <p class="muted small standby">{down ? 'Waiting for the receiver.' : 'Main zone is in standby.'}</p>
     {:else}
       {@render children()}
     {/if}

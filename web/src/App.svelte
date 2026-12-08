@@ -1,5 +1,5 @@
 <script>
-  import { avr, connect, send, toast } from './lib/avr.svelte.js';
+  import { avr, connect, send, toast, receiverUp } from './lib/avr.svelte.js';
   import Icon from './lib/Icon.svelte';
   import Home from './pages/Home.svelte';
   import Section from './pages/Section.svelte';
@@ -61,11 +61,20 @@
   const name = $derived(st?.model?.replace(/USA$|EUR$/, '') ?? 'AVR');
   $effect(() => { document.title = on ? `${st?.inputs?.[st.source]?.name ?? 'Home Theater'} · ${st?.volume ?? ''} dB` : 'Home Theater'; });
 
+  const up = $derived(receiverUp());
   const link = $derived(
     !avr.online ? { cls: 'bad', text: 'Server offline' }
     : avr.conn.telnet ? { cls: 'good', text: 'Live' }
     : avr.conn.http ? { cls: 'warn', text: 'HTTP fallback' }
+    : avr.conn.starting ? { cls: 'warn pulse', text: 'Receiver starting up' }
     : { cls: 'bad', text: 'Receiver unreachable' },
+  );
+  // While nothing answers, the values on screen are stale: say why, and panels show a placeholder (Panel.svelte).
+  const waiting = $derived(
+    up ? null
+    : !avr.online ? { title: 'Can’t reach the Theater server', text: 'Reconnecting…' }
+    : avr.conn.starting ? { title: 'The receiver is starting up', text: 'After a power cut this can take a few minutes. This page updates on its own.' }
+    : { title: 'Can’t reach the receiver', text: 'Check that it’s plugged in and on the network.' },
   );
 
   // Keyboard shortcuts (ignored while typing)
@@ -96,10 +105,10 @@
         <h1>Home Theater</h1>
         <div class="row small muted"><span class="dot {link.cls}"></span>{link.text} · {name}</div>
       </div>
-      {#if st && topVolume}
+      {#if st && topVolume && up}
         <div class="topvol" transition:reveal><VolumeMini locked={panelOption('volume', 'locked')} /></div>
       {/if}
-      <button class="power" class:on aria-label="Power" disabled={!st}
+      <button class="power" class:on={on && up} aria-label="Power" disabled={!st || !up}
         onclick={() => { send(on ? 'ZMOFF' : 'ZMON'); if (on && st?.zone2?.power) toast('Main zone off. Zone 2 is still on.'); }}>
         <Icon name="power" size={22} stroke={2.4} />
       </button>
@@ -109,7 +118,14 @@
       {#if !st}
         <div class="empty">Connecting to the receiver…</div>
       {:else}
-        {#key page}<Current section={page} />{/key}
+        {#if waiting}
+          <div class="card waiting" role="status">
+            <span class="dot {avr.online && avr.conn.starting ? 'warn pulse' : 'bad'}"></span>
+            <div><b>{waiting.title}</b><p class="muted small">{waiting.text}</p></div>
+          </div>
+        {/if}
+        <!-- Remounted when the receiver comes back, so setup-backed panels read their pages again. -->
+        {#key `${page}:${up}`}<Current section={page} />{/key}
       {/if}
     </main>
   </div>
@@ -173,6 +189,14 @@
   }
   .power.on { color: var(--good); border-color: color-mix(in srgb, var(--good) 50%, var(--line)); box-shadow: 0 0 18px -4px var(--good); }
   .power:active { transform: scale(0.94); }
+  .power:disabled { opacity: 0.45; cursor: default; }
+
+  .waiting { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+  .waiting p { margin: 2px 0 0; }
+  .waiting .dot { flex: none; }
+  :global(.dot.pulse) { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  @media (prefers-reduced-motion: reduce) { :global(.dot.pulse) { animation: none; } }
 
   .tabs {
     position: fixed; bottom: 0; left: 0; right: 0; display: flex; z-index: 10;

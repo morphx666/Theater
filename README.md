@@ -112,6 +112,7 @@ The status line under the page title shows the connection state:
 
 - **Live:** connected to the receiver. Everything works.
 - **HTTP fallback:** the app can reach the receiver but can't open its telnet connection. The receiver accepts **only one telnet client at a time**, so another app or home-automation system (for example Home Assistant's Denon integration) may be holding it. Basic control still works, but updates are slower. To fix it, close the other client or switch that client to HTTP. If you'd rather keep the other client, run the setup script again and answer no to the telnet question. In a manual setup, set `AVR_TELNET=off` in `.env` instead.
+- **Receiver starting up:** the receiver is on the network but doesn't answer commands yet. After a power cut this can take a few minutes. Panels show "Waiting for the receiver" until it answers, then come back on their own.
 - **Receiver unreachable:** check `AVR_HOST` and confirm that **Network Control** is set to **Always On**. Also check that the computer can reach the receiver: `ping <receiver-ip>`.
 - **Server offline:** the browser can't reach the app. Check that Theater is running:
   - Linux: `systemctl status denon-remote`, and the log with `journalctl -u denon-remote -f`.

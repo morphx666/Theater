@@ -13,7 +13,7 @@
   }
 </script>
 
-<Panel id="app-settings" title="This app">
+<Panel id="app-settings" title="This app" offline>
       <div class="setting stack">
         <Slider label="Volume safety cap" min={-40} max={10} step={1} value={avr.settings.volumeCapDb}
           format={(v) => (v > 0 ? '+' : '') + v + ' dB'} onchange={(v) => saveSettings({ volumeCapDb: v })} />

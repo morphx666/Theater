@@ -8,7 +8,7 @@
   const st = $derived(avr.state);
 </script>
 
-<Panel id="receiver-info" title="Receiver">
+<Panel id="receiver-info" title="Receiver" offline>
       <dl>
         <dt>Model</dt><dd>{st.model ?? '—'}</dd>
         {#each Object.entries(st.firmware ?? {}) as [k, v]}<dt>Firmware {k}</dt><dd class="mono">{v}</dd>{/each}
@@ -17,6 +17,7 @@
           <span class="dot {avr.conn.telnet ? 'good' : 'bad'}"></span> telnet
           <span class="dot {avr.conn.heos ? 'good' : 'bad'}" style="margin-left:10px"></span> HEOS
           {#if !avr.conn.telnet}<span class="dot {avr.conn.http ? 'warn' : 'bad'}" style="margin-left:10px"></span> HTTP{/if}
+          {#if avr.conn.starting}<span class="muted" style="margin-left:10px">Starting up</span>{/if}
         </dd>
         <dt>Volume limit (main)</dt><dd>{st.volumeLimit === 'OFF' ? 'Off' : st.volumeLimit ? Number(st.volumeLimit) - 80 + ' dB' : '—'}</dd>
         <dt>Max volume</dt><dd>{st.volumeMax != null ? st.volumeMax + ' dB' : '—'}</dd>
