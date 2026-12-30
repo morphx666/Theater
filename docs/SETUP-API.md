@@ -295,7 +295,7 @@ Writes are **bare leaves, no `<Audyssey>` wrapper**, type 9, via `setAudioConfig
 GET /ajax/audio/set_config?type=9&data=%3CMultEQ%3E1%3C%2FMultEQ%3E
 ```
 **Tested on this unit (uncalibrated):** `GET /ajax/audio/set_config?type=9&data=<MultEQ>4</MultEQ>` returns **HTTP 500**, even though it writes the current value. The app sets these over telnet instead (`PSMULTEQ:`, `PSDYNEQ`, `PSREFLEV`, `PSDYNVOL`).
-The interdependencies are handled by the firmware: after a write, re-GET to see the new `display` values. Without a completed Audyssey calibration (`Setup=2`), MultEQ Reference/Flat probably either have no effect or are refused. **Inferred.**
+The interdependencies are handled by the firmware: after a write, re-GET to see the new `display` values. Without a completed Audyssey calibration (`Setup=2`), the receiver refuses changes to MultEQ, Dynamic EQ, Reference Level Offset and Dynamic Volume and shows "Run Audyssey Auto Setup" on the TV, even when they report `display="3"` (seen on this unit, 2026-12-29). The Graphic EQ works in that state, even with MultEQ on Reference.
 
 ### 2.10 Graphic EQ (type 10): supported, per speaker preset
 GET (captured):
