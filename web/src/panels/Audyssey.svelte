@@ -10,10 +10,10 @@
   const has = (k) => ps[k] !== undefined;
   const dynEqOn = $derived(ps.DYNEQ === 'ON');
   const av = useAvailability();
-  // Until Audyssey has been run, the receiver greys out all of these (they'd have nothing to apply).
+  // Only a notice: without a calibration the receiver can still allow these, so its display flags decide what's locked.
   const uncalibrated = $derived(av.audysseyCalibrated === false);
-  const locked = (k) => uncalibrated || ruleLocked(k) || (k === 'REFLEV' && !dynEqOn);
-  const why = (k) => (uncalibrated || !locked(k) ? '' : reason(k));
+  const locked = (k) => ruleLocked(k) || (k === 'REFLEV' && !dynEqOn);
+  const why = (k) => (locked(k) ? reason(k) : '');
 </script>
 
 <Panel id="audyssey" title="Audyssey" needsPower>
@@ -21,13 +21,12 @@
     <div class="notice">
       <Icon name="info" size={18} />
       <div>
-        <strong>Audyssey hasn't been calibrated yet</strong>, so these settings are unavailable (greyed out on the receiver too).
-        Run <em>Setup → Speakers → Audyssey Setup</em> on the receiver with the supplied microphone — it takes about 10–15 minutes
-        and measures your room, then these unlock.
+        <strong>Audyssey hasn't been calibrated yet</strong>, so MultEQ has no room correction to apply.
+        To calibrate, run <em>Setup → Speakers → Audyssey Setup</em> on the receiver with the supplied microphone (10–15 minutes).
       </div>
     </div>
   {/if}
-  <div class:dim={uncalibrated}>
+  <div>
     {#if has('MULTEQ')}
       <div class="setting stack">
         <div><div class="label">MultEQ room correction</div><div class="hint">{why('MULTEQ') || 'Reference recommended; Flat for small rooms'}</div></div>
@@ -66,5 +65,4 @@
     font-size: 13px; line-height: 1.45; color: var(--text);
   }
   .notice :global(svg) { color: var(--accent); flex: none; margin-top: 1px; }
-  .dim { opacity: 0.55; }
 </style>
