@@ -8,6 +8,7 @@
   import Icon from '../lib/Icon.svelte';
   import Panel from '../lib/Panel.svelte';
   import { isDirect } from '../lib/rules.js';
+  import { useAvailability } from '../lib/availability.svelte.js';
 
   const geq = useSetup('audio', 10, { reloadDelay: 2000 });
   // A speaker preset was applied: the EQ belongs to the preset, so re-read it.
@@ -29,8 +30,12 @@
     'Rear Height R', 'Surround Dolby L', 'Surround Dolby R', 'Back Dolby L', 'Back Dolby R', 'Center Height'];
   const geqOn = $derived(txt(geq.doc, ':scope > Enable') === '1');
   // Manual p.160: the Graphic EQ (Manual EQ) works only with MultEQ off, and not in Direct / Pure Direct.
+  // Until Audyssey has been calibrated, MultEQ has nothing to apply: the EQ works even though MultEQ reads "Reference"
+  // (seen on this unit, 2026-12-29; the receiver also reports the EQ as adjustable, display="3").
+  const av = useAvailability();
+  const multEqOn = $derived(av.audysseyCalibrated === true && !!avr.state.ps?.MULTEQ && avr.state.ps.MULTEQ !== 'OFF');
   const blocked = $derived(isDirect() ? 'Not in Direct or Pure Direct'
-    : avr.state.ps?.MULTEQ && avr.state.ps.MULTEQ !== 'OFF' ? 'Needs MultEQ off (Audyssey)' : null);
+    : multEqOn ? 'Needs MultEQ off (Audyssey)' : null);
   const canEdit = $derived(geqOn && !blocked);
   const selMode = $derived(txt(geq.doc, 'SpeakerSelection'));
   const channels = $derived.by(() => {
@@ -64,7 +69,7 @@
     {/snippet}
     {#if geq.error}<p class="err">{geq.error}</p>{/if}
     {#if geq.doc}
-      <p class="muted small" style="margin:-6px 0 12px">{blocked ?? 'Per-speaker EQ, used when MultEQ is off'}</p>
+      <p class="muted small" style="margin:-6px 0 12px">{blocked ?? (av.audysseyCalibrated ? 'Per-speaker EQ, used when MultEQ is off' : 'Per-speaker EQ')}</p>
       <div class="row wrap" style="gap:12px;margin-bottom:12px">
         <Seg value={selMode} disabled={geq.saving || !canEdit} onchange={(v) => geq.write(`<GraphicEQ><SpeakerSelection>${v}</SpeakerSelection></GraphicEQ>`)}
           options={[{ value: '1', label: 'All' }, { value: '3', label: 'L/R pairs' }, { value: '2', label: 'Each' }]} />
