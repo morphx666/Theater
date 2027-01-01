@@ -107,7 +107,8 @@ let toastTimer;
 export function toast(text, kind = 'info') {
   avr.toast = { text, kind };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (avr.toast = null), 3500);
+  // errors say what failed and why: leave time to read them
+  toastTimer = setTimeout(() => (avr.toast = null), kind === 'error' ? Math.min(15000, Math.max(5000, text.length * 75)) : 3500);
 }
 
 export async function api(path, opts = {}) {

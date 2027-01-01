@@ -43,6 +43,10 @@ Applying preset P (`apply`):
 3. If P owns its slot, just switch slots. That is exactly what the native presets do, and it takes about 9 s, mostly the receiver settling.
 4. Otherwise mute the main zone (if it was unmuted), switch slots if needed, save the slot owner's values first if they were never read, write P's values group by group, then unmute. Volume is never touched.
 
+A write the receiver refuses (HTTP 5xx) is read back and repeated by `setup.set`, up to three tries. If a group still fails, the other groups are written anyway and the failed ones get a second go at the end (`writeGroups`; all of them after an Amp Assign or speaker config failure, since those decide the channels). What still fails is named in the error ("Music applied, except Graphic EQ. ...") and the preset stays `incomplete`, so picking it again retries. A timeout or a locked receiver stops the apply at once.
+
+Only the selected slot can be read or written (the setup API has no slot parameter), so a preset can't be prepared in the other slot before switching to it.
+
 The receiver switching slot by itself (remote, front panel, telnet `SPPR`) is followed: `active` becomes that slot's owner. If the owner was deleted, `active` is null and the UI offers "New preset", which saves the receiver's current settings.
 
 ## Auto-save

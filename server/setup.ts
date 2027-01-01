@@ -2,10 +2,13 @@
 //  - Only allow-listed (section, type) pairs; unsupported types hang the receiver's web server for ~30 s.
 //  - Requests are serialised (one at a time).
 //  - Every write first snapshots the current value to data/backups/ so it can be restored.
+//  - The receiver sometimes answers a valid write with an error. Then the page is read back, and the write is
+//    repeated (up to WRITE_TRIES in all) unless it landed anyway.
 
 import https from 'node:https';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { describeWrite, landed, pageName } from './setup-describe.ts';
 
 // type numbers verified to respond on the AVR-X1700H (see docs/PROTOCOL.md)
 export const READABLE: Record<string, number[]> = {
@@ -124,14 +127,27 @@ export function setWritable(section: string, types: number[]): void {
   WRITABLE[section] = types.filter((t) => !NEVER[section]?.includes(t));
 }
 
+const WRITE_TRIES = 3;
+const SETTLE_MS = 700; // before reading back a refused write
+const RETRY_MS = 1500;
+
+export type SetupOpts = {
+  log?(msg: string): void;
+  context?(): string; // what the receiver was doing, logged with each refusal
+  wait?(ms: number): Promise<void>;
+};
+
 export class SetupApi {
   private host: string;
   private backupDir: string;
   private chain: Promise<unknown> = Promise.resolve();
   private agent = new https.Agent({ rejectUnauthorized: false, keepAlive: true, maxSockets: 1 });
 
-  constructor(host: string, dataDir: string) {
+  private opts: SetupOpts;
+
+  constructor(host: string, dataDir: string, opts: SetupOpts = {}) {
     this.host = host;
+    this.opts = opts;
     this.backupDir = path.join(dataDir, 'backups');
   }
 
@@ -144,6 +160,9 @@ export class SetupApi {
 
   get(section: string, type: number, extra: Record<string, string> = {}): Promise<string> {
     if (!this.canRead(section, type)) return Promise.reject(new HttpError(403, `read not allowed: ${section}/${type}`));
+    return this.read(section, type, extra).catch((e) => { throw explain(`Couldn't read the ${pageName(section, type)}`, e); });
+  }
+  private read(section: string, type: number, extra: Record<string, string>): Promise<string> {
     const qs = new URLSearchParams({ type: String(type), ...safeExtra(section, type, extra), _: String(Date.now()) });
     return this.serial(() => this.request(`/ajax/${section}/get_config?${qs}`));
   }
@@ -153,9 +172,37 @@ export class SetupApi {
     if (typeof dataXml !== 'string' || dataXml.length > 20_000) throw new HttpError(400, 'data must be an XML fragment');
     const problem = validateWrite(section, type, dataXml, capDb);
     if (problem) throw new HttpError(400, problem);
-    await this.backup(section, type, extra);
+    const what = `Couldn't ${describeWrite(section, type, dataXml)}`;
+    try { await this.backup(section, type, extra); } catch (e) { throw explain(what, e, ', reading the current value first'); }
     const qs = `type=${type}&data=${encodeURIComponent(dataXml)}`;
-    return this.serial(() => this.request(`/ajax/${section}/set_config?${qs}`));
+    for (let n = 1; ; n++) {
+      try {
+        const r = await this.serial(() => this.request(`/ajax/${section}/set_config?${qs}`));
+        if (n > 1) this.opts.log?.(`setup write ${section}/${type}: accepted on try ${n}`);
+        return r;
+      } catch (e) {
+        // Only repeat a write the receiver answered with an error; a timeout or a lock would just fail again.
+        if (!(e instanceof HttpError) || !e.refused) throw explain(what, e);
+        await this.wait(SETTLE_MS);
+        const ok = await this.readBack(section, type, dataXml, extra);
+        this.opts.log?.(`setup write ${section}/${type} refused (try ${n} of ${WRITE_TRIES}): ${what}: ${e.message}; `
+          + `read back: ${ok === null ? 'unknown' : ok ? 'changed anyway' : 'not changed'}; ${this.opts.context?.() ?? ''}; sent ${dataXml.slice(0, 300)}`);
+        if (ok) return '';
+        if (n >= WRITE_TRIES) throw explain(what, e, `, ${n} tries${ok === null ? '' : ', setting not changed'}`);
+        await this.wait(RETRY_MS);
+      }
+    }
+  }
+
+  private wait(ms: number): Promise<void> {
+    return this.opts.wait?.(ms) ?? new Promise((r) => setTimeout(r, ms));
+  }
+  /** Did a refused write land anyway? null = can't tell. */
+  private async readBack(section: string, type: number, dataXml: string, extra: Record<string, string>): Promise<boolean | null> {
+    if (!this.canRead(section, type)) return null;
+    // The Graphic EQ page shows one channel's curve at a time: ask for the one that was written.
+    const ch = section === 'audio' && type === 10 ? dataXml.match(/<AdjustEQ><Channel>(\d+)</)?.[1] : undefined;
+    try { return landed(dataXml, await this.get(section, type, ch ? { opt1: ch } : extra)); } catch { return null; }
   }
 
   async listBackups(): Promise<string[]> {
@@ -173,7 +220,7 @@ export class SetupApi {
 
   private async backup(section: string, type: number, extra: Record<string, string>): Promise<void> {
     if (!this.canRead(section, type)) return;
-    const xml = await this.get(section, type, extra);
+    const xml = await this.read(section, type, extra);
     await fs.mkdir(this.backupDir, { recursive: true });
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
     await fs.writeFile(path.join(this.backupDir, `${ts}_${section}_${type}.xml`), xml);
@@ -203,7 +250,10 @@ export class SetupApi {
           res.on('data', (c) => (body += c));
           res.on('end', () => {
             if (res.statusCode === 423) reject(new HttpError(423, 'Receiver setup is locked'));
-            else if ((res.statusCode ?? 500) >= 400) reject(new HttpError(502, `receiver returned ${res.statusCode}`));
+            else if ((res.statusCode ?? 500) >= 400) {
+              const text = body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+              reject(new HttpError(502, `receiver returned error ${res.statusCode}${text ? ` "${text}"` : ''}`, (res.statusCode ?? 500) >= 500));
+            }
             else resolve(body);
           });
         },
@@ -228,8 +278,16 @@ export function safeExtra(section: string, type: number, extra: Record<string, s
 
 export class HttpError extends Error {
   status: number;
-  constructor(status: number, msg: string) {
+  refused: boolean; // the receiver is up and answered this request with a server error
+  constructor(status: number, msg: string, refused = false) {
     super(msg);
     this.status = status;
+    this.refused = refused;
   }
+}
+
+/** Put what the app was trying to do in front of the raw error: "Couldn't turn on Graphic EQ (receiver returned error 500)". */
+function explain(what: string, e: unknown, more = ''): HttpError {
+  const h = e instanceof HttpError ? e : null;
+  return new HttpError(h?.status ?? 502, `${what} (${(e as Error).message}${more})`, h?.refused ?? false);
 }

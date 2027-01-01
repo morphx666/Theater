@@ -183,3 +183,49 @@ test('speaker presets: first sync, create, apply onto a slot, native switch, aut
   assert.deepEqual(again.store, e.store);
   await fs.rm(dir, { recursive: true, force: true });
 });
+
+test('speaker presets: a refused write does not stop the rest, and is retried', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'presets-'));
+  const r = fakeReceiver();
+  const e = new SpeakerPresets(dir, {
+    io: r.io, zoneOn: () => true, muted: () => r.muted, log: () => {}, changed: () => {}, applied: () => {},
+    levelCodes: (lv) => Object.keys(lv),
+  });
+  await e.load();
+  await e.sync();
+  const p1 = e.store.presets[0];
+  const music = await e.create('Music', undefined, undefined);
+  music.values!.bass!.lpf = 80; // written before the levels
+  music.values!.levels!['1'] = 50;
+
+  const set = r.io.set;
+  let tries = 0;
+  let refusals = 1;
+  let refused = true;
+  r.io.set = async (s: string, t: number, xml: string) => {
+    if (s === 'speakers' && t === 7 && tries++ < refusals) throw Object.assign(new Error("Couldn't change bass settings"), { refused, status: 502 });
+    return set(s, t, xml);
+  };
+
+  // Refused once: the levels are still written, then bass gets its second go.
+  await e.apply(music.id);
+  assert.deepEqual(r.writes, ['speakers/5 <List><Speaker index="1">50</Speaker></List>', 'speakers/7 <LPFforLFE>80</LPFforLFE>']);
+  assert.equal(e.store.incomplete, null);
+
+  // Refused for good: the error names the part, the preset stays incomplete, and the sound comes back.
+  await e.apply(p1.id);
+  music.values!.bass!.lpf = 80; // the fake receiver doesn't store it, so switching away read the old value back
+  Object.assign(r, { writes: [], cmds: [] });
+  tries = 0; refusals = 99;
+  await assert.rejects(e.apply(music.id), (x: PresetError) => x.status === 502 && x.message === "Music applied, except Bass. Couldn't change bass settings");
+  assert.deepEqual(r.writes, ['speakers/5 <List><Speaker index="1">50</Speaker></List>']);
+  assert.equal(tries, 2);
+  assert.deepEqual([e.store.active, e.store.incomplete, e.busy, r.cmds.at(-1)], [music.id, music.id, null, 'MUOFF']);
+
+  // Receiver gone: stop at once instead of waiting for every part to time out.
+  tries = 0; refused = false;
+  r.writes = [];
+  await assert.rejects(e.apply(music.id), /Couldn't finish applying Music, at "Bass"/);
+  assert.deepEqual([tries, r.writes.length, r.muted], [1, 0, false]);
+  await fs.rm(dir, { recursive: true, force: true });
+});

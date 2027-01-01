@@ -61,7 +61,11 @@ async function saveSettings() {
 const state = emptyState();
 const telnet = new AvrTelnet(HOST);
 const heos = new Heos(HOST);
-const setup = new SetupApi(HOST, DATA);
+const setup = new SetupApi(HOST, DATA, {
+  log: (m) => log(m),
+  context: () => `power ${state.zoneMain ? 'on' : 'off'}, input ${state.source}, mode ${state.surround}, signal ${state.decoder} ${state.sampleRate ?? ''}, `
+    + `MultEQ ${state.ps.MULTEQ ?? '?'}, slot ${state.speakerPreset}`,
+}); // log and state are read when a write is refused
 // telnet / http: the receiver answers there. starting: it doesn't, but its address does (port refused, or open and
 // silent, or HEOS up): after a power cut its control services take minutes to come back.
 const conn = { telnet: false, heos: false, http: false, starting: false };

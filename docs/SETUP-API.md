@@ -74,6 +74,7 @@ body: encodeURIComponent(xml)      <- URL-encoded, NOT raw XML
 ### 0.5 Errors and locks
 - **HTTP 423 Locked** on any get or set means **Setup Lock is ON**. The UI then shows only a Setup Lock On/Off selector, which still works. See §1.8.
 - Any other error: `alert("Failed to set config…")`.
+- **A valid write can return HTTP 500 for a while and work later.** Seen 2027-01-01: turning the Graphic EQ on (type 10 `Enable` 1) failed 5 times in 3 minutes and the value stayed off; 6 minutes later the same write returned 200. Cause unknown. The app reads the page back, repeats the write and logs the input, mode, signal and MultEQ (`setup.set`).
 - On the home page, when **MainZone Power ≠ 1** the whole setup menu is greyed out (`LEFT_MENU_GRAY_HOME`). The official UI never lets you change settings with the main zone off. Expect the firmware to refuse, or behave oddly, if you try.
 - When `globals System/MenuLock == 1`, only Network and General stay clickable. Inside those, items are downgraded to grey.
 - When `globals BtHeadphonesSingleUsed == 1`, the Audio menu is greyed out.

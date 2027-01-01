@@ -460,7 +460,7 @@ export class SpeakerPresets {
     return p;
   }
   private io(): Io {
-    return { ...this.deps.io, warn: (m) => this.warnings.push(m) };
+    return { ...this.deps.io, warn: (m) => { if (!this.warnings.includes(m)) this.warnings.push(m); } };
   }
   private warnings: string[] = [];
 
@@ -617,6 +617,33 @@ export class SpeakerPresets {
   // ---------- apply ----------
 
   /**
+   * Write a preset's groups. One the receiver refuses doesn't stop the others: it gets a second go at the end.
+   * Returns the errors of the groups that still failed. Any other error (receiver gone, setup locked) is thrown.
+   */
+  private async writeGroups(target: SpeakerPreset, step: (s: string) => void): Promise<Map<GroupKey, string>> {
+    const errors = new Map<GroupKey, string>();
+    const run = async (groups: Group[], prefix: string) => {
+      for (const g of groups) {
+        const t = (target.values as any)[g.key];
+        if (t === undefined) continue;
+        step(prefix + g.label);
+        errors.delete(g.key);
+        try { await g.apply(t, this.io()); } catch (e) {
+          if (!(e as any).refused) throw e;
+          errors.set(g.key, (e as Error).message);
+        }
+      }
+    };
+    await run(GROUPS, '');
+    if (!errors.size) return errors;
+    await this.deps.io.wait(2000);
+    // Amp Assign and speaker config decide which channels the other pages have: after those, go over everything again.
+    const all = errors.has('ampAssign') || errors.has('speakerConfig');
+    await run(GROUPS.filter((g) => all || errors.has(g.key)), 'Retrying ');
+    return errors;
+  }
+
+  /**
    * Make `id` the active preset. If its values are already in its slot (it owns the slot), this is just a native
    * slot switch. Otherwise its values are written into the slot, muted. `confirmAmp` must be set when the preset
    * changes Amp Assign (re-routes the amplifiers; the UI shows the wiring warning first).
@@ -676,18 +703,20 @@ export class SpeakerPresets {
         this.store.slotOwner[target.slot] = target.id;
         this.store.incomplete = target.id;
         await this.save();
-        const io = this.io();
-        for (const g of GROUPS) {
-          const t = (target.values as any)[g.key];
-          if (t === undefined) continue;
-          step(g.label);
-          await g.apply(t, io);
+        const errors = await this.writeGroups(target, step);
+        if (errors.size) {
+          // `incomplete` stays set: the slot holds a mix, and picking the preset again retries.
+          const names = GROUPS.filter((g) => errors.has(g.key)).map((g) => g.label).join(', ');
+          throw new PresetError(502, `${target.name} applied, except ${names}. ${[...errors.values()].join('. ')}`);
         }
         this.store.incomplete = null;
       }
       this.deps.log(`speaker preset "${target.name}" applied (slot ${target.slot}${needWrites ? ', values written' : ''})`
         + (this.warnings.length ? `; ${this.warnings.join('; ')}` : ''));
       return { warnings: [...this.warnings] };
+    } catch (e) {
+      if (e instanceof PresetError) throw e;
+      throw new PresetError((e as any).status ?? 502, `Couldn't finish applying ${target.name}, at "${this.busy?.step}". ${(e as Error).message}`);
     } finally {
       if (mutedByUs) this.deps.io.cmd('MUOFF');
       this.busy = null;
